@@ -1,0 +1,9 @@
+{
+  "id": "my-quadrant",
+  "name": "四象限任务板",
+  "version": "1.0.0",
+  "minAppVersion": "0.15.0",
+  "description": "艾森豪威尔矩阵任务管理",
+  "author": "Your Name",
+  "isDesktopOnly": false
+}

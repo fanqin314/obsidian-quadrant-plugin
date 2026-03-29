@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>四象限任务板</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0;
+            padding: 10px 5px 5px 5px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #fff;
+            height: calc(100vh - 20px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; align-items: center; }
+        header {
+            padding: 120px 10px 8px 10px;
+            border-bottom: 2px solid #e0e0e0;
+            background: #fff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+            width:100%;
+        }
+        h1 { margin: 0; font-size: 1.1rem; }
+        .add-btn, .note-btn {
+            background: #000; color: #fff; border: none;
+            padding: 8px 20px; border-radius: 20px;
+            font-size: 0.9rem; cursor: pointer;
+            min-width: 80px; min-height: 36px;
+            display: flex; align-items: center; justify-content: center;
+            margin-left: 10px;
+        }
+        .matrix-container {
+            flex: 0 1 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 1px;
+            background-color: #e0e0e0;
+            min-height: 0;
+            max-height: calc(100vh - 120px);
+            margin: 20px auto;
+            max-width: 480px;
+            width: 95%;
+            aspect-ratio: 1/1;
+        }
+        .quadrant { background: #fff; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+        .q-label { font-size: 0.7rem; font-weight: bold; color: #666; text-transform: uppercase; flex-shrink: 0; margin-bottom: 4px; }
+        .task-card { background: #fff; border: 1px solid #e0e0e0; padding: 8px; border-radius: 8px; position: relative; cursor: grab; min-height: 60px; display: flex; flex-direction: column; justify-content: center; }
+        .task-card:active { cursor: grabbing; }
+        .task-title { font-weight: 500; padding-right: 60px; font-size: 0.9rem; margin-bottom: 4px; }
+        .task-meta { font-size: 0.65rem; color: #888; display: flex; justify-content: space-between; }
+        .task-actions { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+        .edit-task, .delete-task { background: none; border: none; font-size: 1.1rem; cursor: pointer; color: #999; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; padding: 0; }
+        .edit-task:hover { color: #007aff; }
+        .delete-task:hover { color: #f00; }
+
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal {
+            background: #fff;
+            width: 90%;
+            max-width: 400px;
+            max-height: 80%;
+            border-radius: 16px;
+            padding: 16px;
+            overflow-y: auto;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            animation: fadeIn 0.2s ease-out;
+        }
+        .note-modal {
+            max-height: 80%;
+        }
+        .note-task-list {
+            max-height: 300px;
+            overflow-y: auto;
+            margin: 10px 0;
+            border-top: 1px solid #eee;
+            border-bottom: 1px solid #eee;
+        }
+        .note-task-item { padding: 8px; border-bottom: 1px solid #eee; display: flex; align-items: center; }
+        .note-task-item input { margin-right: 10px; }
+        .note-task-item label { flex: 1; word-break: break-word; }
+
+        .form-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 4px; font-size: 0.9rem; }
+        input[type="text"], input[type="date"] {
+            width: 100%; padding: 8px;
+            border: 1px solid #e0e0e0; border-radius: 8px;
+            font-size: 0.9rem;
+        }
+        .slider-container { display: flex; gap: 8px; align-items: center; }
+        input[type="range"] { flex: 1; }
+        .slider-value {
+            width: 28px; text-align: center;
+            background: #eee; border-radius: 4px;
+            padding: 2px 0; font-size: 0.8rem;
+        }
+        .modal-footer {
+            display: flex;
+            gap: 8px;
+            margin-top: 16px;
+        }
+        .btn {
+            flex: 1; padding: 10px; border-radius: 8px;
+            border: none; font-weight: 500; cursor: pointer;
+            font-size: 0.9rem; min-height: 40px;
+        }
+        .btn-secondary { background: #eee; }
+        .btn-primary { background: #000; color: #fff; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        @media screen and (max-width: 375px) {
+            h1 { font-size: 1rem; }
+            .add-btn, .note-btn { padding: 6px 16px; min-width: 70px; }
+            .task-title { font-size: 0.85rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="main">
+    <header>
+        <h1>任务矩阵</h1>
+        <div style="display: flex; gap: 8px;">
+            <button class="add-btn" onclick="openModal()">+ 新建</button>
+            <button class="note-btn" onclick="scanCurrentNote()">📥 笔记任务</button>
+        </div>
+    </header>
+    <div class="matrix-container">
+        <div class="quadrant" id="q1" ondrop="drop(event,1)" ondragover="allowDrop(event)"><div class="q-label">重要且紧急 (Do)</div></div>
+        <div class="quadrant" id="q2" ondrop="drop(event,2)" ondragover="allowDrop(event)"><div class="q-label">重要不紧急 (Plan)</div></div>
+        <div class="quadrant" id="q3" ondrop="drop(event,3)" ondragover="allowDrop(event)"><div class="q-label">不重要紧急 (Delegate)</div></div>
+        <div class="quadrant" id="q4" ondrop="drop(event,4)" ondragover="allowDrop(event)"><div class="q-label">不重要不紧急 (Delete)</div></div>
+    </div>
+</div>
+
+<!-- 笔记任务模态框 -->
+<div id="noteModalOverlay" class="overlay" style="display: none;">
+    <div class="modal note-modal">
+        <h3>从当前笔记导入任务</h3>
+        <div id="loadingMsg" style="text-align:center; padding:20px;">正在加载...</div>
+        <div id="noteTasksContainer" style="display:none;">
+            <div class="note-task-list" id="noteTasksList"></div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeNoteModal()">关闭</button>
+                <button class="btn btn-primary" onclick="addSelectedNoteTasks()">添加选中任务</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建/编辑任务模态框 -->
+<div id="modalOverlay" class="overlay" style="display: none;">
+    <div class="modal">
+        <h2 id="modalTitle">新建任务</h2>
+        <div class="form-group">
+            <label>任务标题</label>
+            <input type="text" id="titleInput" placeholder="请输入任务...">
+        </div>
+        <div class="form-group">
+            <label>重要性: <span id="impVal">5</span></label>
+            <div class="slider-container">
+                <input type="range" id="importanceInput" min="1" max="10" value="5" oninput="updateVal('impVal',this.value)">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>紧急性: <span id="urgVal">5</span></label>
+            <div class="slider-container">
+                <input type="range" id="urgencyInput" min="1" max="10" value="5" oninput="updateVal('urgVal',this.value)">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>截止日期</label>
+            <input type="date" id="dateInput">
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal()">取消</button>
+            <button class="btn btn-primary" id="saveBtn" onclick="saveTask()">保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let tasks = [];
+    let editingTaskId = null;
+    let pendingNoteTasks = [];
+
+    function loadTasks() {
+        const stored = localStorage.getItem('quadrant_tasks');
+        if (stored) tasks = JSON.parse(stored);
+        renderTasks();
+    }
+    function saveTasks() { localStorage.setItem('quadrant_tasks', JSON.stringify(tasks)); }
+
+    function openModal(taskId = null) {
+        const modal = document.getElementById('modalOverlay');
+        const titleElem = document.getElementById('modalTitle');
+        const saveBtn = document.getElementById('saveBtn');
+        if (taskId !== null) {
+            const task = tasks.find(t => t.id === taskId);
+            if (task) {
+                editingTaskId = task.id;
+                document.getElementById('titleInput').value = task.title;
+                document.getElementById('importanceInput').value = task.importance;
+                document.getElementById('urgencyInput').value = task.urgency;
+                document.getElementById('dateInput').value = task.date || '';
+                updateVal('impVal', task.importance);
+                updateVal('urgVal', task.urgency);
+                titleElem.innerText = '编辑任务';
+                saveBtn.innerText = '更新';
+            } else return;
+        } else {
+            editingTaskId = null;
+            document.getElementById('titleInput').value = '';
+            document.getElementById('importanceInput').value = 5;
+            document.getElementById('urgencyInput').value = 5;
+            document.getElementById('dateInput').value = '';
+            updateVal('impVal', 5);
+            updateVal('urgVal', 5);
+            titleElem.innerText = '新建任务';
+            saveBtn.innerText = '保存';
+        }
+        modal.style.display = 'flex';
+        document.getElementById('titleInput').focus();
+    }
+    function closeModal() { document.getElementById('modalOverlay').style.display = 'none'; editingTaskId = null; }
+    function updateVal(id, val) { document.getElementById(id).innerText = val; }
+    function getQuadrant(imp, urg) {
+        if (imp >= 5 && urg >= 5) return 1;
+        if (imp >= 5 && urg < 5) return 2;
+        if (imp < 5 && urg >= 5) return 3;
+        return 4;
+    }
+    function saveTask() {
+        let title = document.getElementById('titleInput').value.trim();
+        if (!title) { alert("请输入标题"); return; }
+        let imp = parseInt(document.getElementById('importanceInput').value);
+        let urg = parseInt(document.getElementById('urgencyInput').value);
+        let date = document.getElementById('dateInput').value;
+        if (editingTaskId !== null) {
+            const task = tasks.find(t => t.id === editingTaskId);
+            if (task) {
+                const oldTitle = task.title;
+                const oldImp = task.importance;
+                const oldUrg = task.urgency;
+                const oldDate = task.date;
+                task.title = title;
+                task.importance = imp;
+                task.urgency = urg;
+                task.date = date;
+                saveTasks();
+                renderTasks();
+                closeModal();
+
+                // 如果任务来源于笔记，则同步更新笔记
+                if (task.sourcePath && task.rawLine && (title !== oldTitle || imp !== oldImp || urg !== oldUrg || date !== oldDate)) {
+                    window.parent.postMessage({
+                        type: 'updateNoteTask',
+                        sourcePath: task.sourcePath,
+                        rawLine: task.rawLine,
+                        newTitle: title,
+                        importance: imp,
+                        urgency: urg,
+                        date: date
+                    }, '*');
+                    const handleUpdateResult = (event) => {
+                        if (event.data.type === 'updateNoteTaskResult') {
+                            if (event.data.success) {
+                                // 更新本地存储的 rawLine，以便下次同步
+                                const updatedTask = tasks.find(t => t.id === task.id);
+                                if (updatedTask) {
+                                    // 重新构建 rawLine
+                                    let newRawLine = `- [ ] ${title}`;
+                                    if (imp !== 3 || urg !== 3 || date) {
+                                        let markers = '';
+                                        if (imp !== 3 || urg !== 3) markers = `!重要性${imp};紧急性${urg}!`;
+                                        if (date) markers += ` @${date}`;
+                                        newRawLine += ` ${markers.trim()}`;
+                                    }
+                                    updatedTask.rawLine = newRawLine;
+                                    saveTasks();
+                                }
+                            } else {
+                                alert(`更新笔记失败: ${event.data.error}`);
+                            }
+                            window.removeEventListener('message', handleUpdateResult);
+                        }
+                    };
+                    window.addEventListener('message', handleUpdateResult);
+                }
+            }
+        } else {
+            tasks.push({ id: Date.now(), title, importance: imp, urgency: urg, date });
+            saveTasks();
+            closeModal();
+            renderTasks();
+        }
+    }
+    function deleteTask(id) {
+        const task = tasks.find(t => t.id === id);
+        if (!task) return;
+        if (task.sourcePath && task.rawLine) {
+            window.parent.postMessage({
+                type: 'completeNoteTask',
+                sourcePath: task.sourcePath,
+                rawLine: task.rawLine
+            }, '*');
+            const handleResult = (event) => {
+                if (event.data.type === 'completeNoteTaskResult') {
+                    if (!event.data.success) {
+                        alert(`更新笔记失败: ${event.data.error}`);
+                    }
+                    tasks = tasks.filter(t => t.id !== id);
+                    saveTasks();
+                    renderTasks();
+                    window.removeEventListener('message', handleResult);
+                }
+            };
+            window.addEventListener('message', handleResult);
+        } else {
+            tasks = tasks.filter(t => t.id !== id);
+            saveTasks();
+            renderTasks();
+        }
+    }
+
+    function editTask(id) { openModal(id); }
+    function renderTasks() {
+        for (let i = 1; i <= 4; i++) {
+            const q = document.getElementById(`q${i}`);
+            const label = q.querySelector('.q-label');
+            if (!label) {
+                const newLabel = document.createElement('div');
+                newLabel.className = 'q-label';
+                newLabel.innerText = i === 1 ? '重要且紧急 (Do)' : i === 2 ? '重要不紧急 (Plan)' : i === 3 ? '不重要紧急 (Delegate)' : '不重要不紧急 (Delete)';
+                q.innerHTML = '';
+                q.appendChild(newLabel);
+            } else {
+                q.innerHTML = '';
+                q.appendChild(label);
+            }
+        }
+        tasks.forEach(task => {
+            const quad = getQuadrant(task.importance, task.urgency);
+            const qElem = document.getElementById(`q${quad}`);
+            const card = document.createElement('div');
+            card.className = 'task-card';
+            card.draggable = true;
+            card.id = task.id;
+            card.ondragstart = drag;
+            card.innerHTML = `
+                <div class="task-title">${escapeHtml(task.title)}</div>
+                <div class="task-meta">
+                    <span>重:${task.importance} 紧:${task.urgency}</span>
+                    <span>${task.date || ''}</span>
+                </div>
+                <div class="task-actions">
+                    <button class="edit-task" onclick="editTask(${task.id})">✎</button>
+                    <button class="delete-task" onclick="deleteTask(${task.id})">✖</button>
+                </div>
+            `;
+            qElem.appendChild(card);
+        });
+    }
+    function escapeHtml(str) {
+        return str.replace(/[&<>]/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[m] || m));
+    }
+    function allowDrop(e) { e.preventDefault(); }
+    function drag(e) { e.dataTransfer.setData("text/plain", e.target.closest('.task-card').id); }
+    function drop(e, quadrantId) {
+        e.preventDefault();
+        let id = parseInt(e.dataTransfer.getData("text/plain"));
+        let task = tasks.find(t => t.id === id);
+        if (!task) return;
+        const config = { 1: { imp: 7, urg: 7 }, 2: { imp: 7, urg: 3 }, 3: { imp: 3, urg: 7 }, 4: { imp: 3, urg: 3 } };
+        task.importance = config[quadrantId].imp;
+        task.urgency = config[quadrantId].urg;
+        saveTasks();
+        renderTasks();
+    }
+
+    // 笔记导入
+    function scanCurrentNote() {
+        const modal = document.getElementById('noteModalOverlay');
+        document.getElementById('loadingMsg').style.display = 'block';
+        document.getElementById('noteTasksContainer').style.display = 'none';
+        modal.style.display = 'flex';
+        window.parent.postMessage({ type: 'getCurrentNoteTasks' }, '*');
+    }
+    window.addEventListener('message', (event) => {
+        if (event.data.type === 'noteTasksResult') {
+            if (event.data.error) {
+                alert(event.data.error);
+                closeNoteModal();
+                return;
+            }
+            const tasksList = event.data.tasks;
+            if (!tasksList || tasksList.length === 0) {
+                alert('当前笔记中没有未完成任务（- [ ] 格式）');
+                closeNoteModal();
+                return;
+            }
+            pendingNoteTasks = tasksList;
+            const container = document.getElementById('noteTasksList');
+            container.innerHTML = '';
+            tasksList.forEach((task, idx) => {
+                const div = document.createElement('div');
+                div.className = 'note-task-item';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = idx;
+                cb.id = `task_${idx}`;
+                const label = document.createElement('label');
+                label.htmlFor = `task_${idx}`;
+                label.textContent = `${task.title} (重:${task.importance} 紧:${task.urgency} ${task.date ? '@'+task.date : ''})`;
+                div.appendChild(cb);
+                div.appendChild(label);
+                container.appendChild(div);
+            });
+            document.getElementById('loadingMsg').style.display = 'none';
+            document.getElementById('noteTasksContainer').style.display = 'block';
+        }
+    });
+    function addSelectedNoteTasks() {
+        const checkboxes = document.querySelectorAll('#noteTasksList input[type="checkbox"]');
+        const selected = [];
+        checkboxes.forEach(cb => { if (cb.checked) selected.push(parseInt(cb.value)); });
+        if (selected.length === 0) { alert('请至少选择一个任务'); return; }
+        selected.forEach(idx => {
+            const taskData = pendingNoteTasks[idx];
+            if (taskData) {
+                tasks.push({
+                    id: Date.now() + idx,
+                    title: taskData.title,
+                    importance: taskData.importance,
+                    urgency: taskData.urgency,
+                    date: taskData.date,
+                    sourcePath: taskData.sourcePath,
+                    rawLine: taskData.rawLine
+                });
+            }
+        });
+        saveTasks();
+        renderTasks();
+        closeNoteModal();
+    }
+    function closeNoteModal() {
+        document.getElementById('noteModalOverlay').style.display = 'none';
+        pendingNoteTasks = [];
+        document.getElementById('loadingMsg').style.display = 'block';
+        document.getElementById('noteTasksContainer').style.display = 'none';
+    }
+
+    function initQuadrants() {
+        const labels = ['重要且紧急 (Do)', '重要不紧急 (Plan)', '不重要紧急 (Delegate)', '不重要不紧急 (Delete)'];
+        for (let i = 1; i <= 4; i++) {
+            const q = document.getElementById(`q${i}`);
+            if (!q.querySelector('.q-label')) {
+                const label = document.createElement('div');
+                label.className = 'q-label';
+                label.innerText = labels[i-1];
+                q.appendChild(label);
+            }
+        }
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        initQuadrants();
+        loadTasks();
+    });
+</script>
+</body>
+</html>
